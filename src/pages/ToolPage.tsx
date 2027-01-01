@@ -16,6 +16,9 @@ const VideoToTextStudio = lazy(() =>
 const YouTubeStudio = lazy(() =>
   import('../components/tools/flagship/YouTubeStudio').then((m) => ({ default: m.YouTubeStudio }))
 );
+const StyledQrStudio = lazy(() =>
+  import('../components/tools/flagship/StyledQrStudio').then((m) => ({ default: m.StyledQrStudio }))
+);
 const PdfSuite = lazy(() =>
   import('../components/tools/pdf/PdfSuite').then((m) => ({ default: m.PdfSuite }))
 );
@@ -60,6 +63,7 @@ export function ToolPage() {
   function renderTool() {
     if (tool.id === 'pdf-edit') return <PdfEditStudio />;
     if (tool.id === 'floral-qr') return <FloralQrGarden />;
+    if (tool.id === 'qr-genny') return <StyledQrStudio />;
     if (tool.id === 'video-to-text') return <VideoToTextStudio />;
     if (tool.id === 'youtube-tools') return <YouTubeStudio />;
 

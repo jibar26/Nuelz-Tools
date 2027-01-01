@@ -1015,11 +1015,12 @@ export const TOOLS: ToolDefinition[] = [
   // ================= CODES & CIPHERS (7 delphitools) =================
   {
     id: 'qr-genny',
-    name: 'Styled QR Generator',
-    description: 'Buat QR code 2D estetik dengan warna palet kustom, margin, koreksi error, dan unduh PNG/SVG.',
+    name: 'Styled QR Studio Pro',
+    description: 'Buat QR code 2D pro dengan logo tengah, 8 tema warna & gradien, pola titik/mata, serta 6 gaya bingkai (QR Frame Styles) & teks kustom.',
     category: 'floral-qr',
-    suite: 'calc',
-    keywords: ['qr code', 'buat qr', 'svg qr', 'png qr'],
+    suite: 'flagship',
+    featured: true,
+    keywords: ['qr code', 'buat qr', 'logo qr', 'frame qr', 'scan me', 'styled qr', 'svg qr', 'png qr'],
   },
   {
     id: 'code-genny',

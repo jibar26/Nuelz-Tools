@@ -223,8 +223,17 @@ export function FloralQrGarden({
         setIsFullscreen(false);
       }
     };
+    const onFsChange = () => {
+      if (!document.fullscreenElement && !immersiveFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
   }, [isFullscreen, immersiveFullscreen]);
 
   const theme = useMemo(
@@ -261,7 +270,10 @@ export function FloralQrGarden({
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     container.innerHTML = '';
@@ -547,15 +559,26 @@ export function FloralQrGarden({
 
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 460;
+      const w = container.clientWidth || 320;
+      const h = container.clientHeight || 380;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
     });
     ro.observe(container);
 
+    // Extra delayed resize pass after fullscreen transitions settle on mobile browsers
+    const tResize = window.setTimeout(() => {
+      if (!container) return;
+      const w = container.clientWidth || 320;
+      const h = container.clientHeight || 380;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }, 120);
+
     return () => {
+      window.clearTimeout(tResize);
       cancelAnimationFrame(rafId);
       ro.disconnect();
       plotGeo.dispose();
@@ -633,9 +656,7 @@ export function FloralQrGarden({
     if (immersiveFullscreen) return;
     const next = !isFullscreen;
     setIsFullscreen(next);
-    if (next && stageRef.current?.requestFullscreen) {
-      stageRef.current.requestFullscreen().catch(() => {});
-    } else if (!next && document.fullscreenElement) {
+    if (!next && document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
   }
@@ -645,8 +666,8 @@ export function FloralQrGarden({
       ref={stageRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 w-screen h-[100dvh] flex flex-col overflow-hidden'
-          : 'relative w-full h-[380px] sm:h-[460px] rounded-2xl overflow-hidden border border-[var(--glass-border)] shadow-inner'
+          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex flex-col overflow-hidden'
+          : 'relative w-full max-w-full h-[360px] sm:h-[460px] rounded-2xl overflow-hidden border border-[var(--glass-border)] shadow-inner'
       }
       style={{ backgroundColor: theme.bgColor }}
     >
@@ -661,16 +682,16 @@ export function FloralQrGarden({
             setRevealed((r) => !r);
           }
         }}
-        className="w-full h-full cursor-pointer relative"
+        className="w-full h-full cursor-pointer relative overflow-hidden"
       >
-        <div ref={mountRef} className="w-full h-full" />
+        <div ref={mountRef} className="w-full h-full overflow-hidden" />
 
         {/* Top Floating Glass Bar */}
         <div
           className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5 max-w-[72%] truncate">
+          <div className="px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5 min-w-0 max-w-[75%]">
             {revealed ? (
               <>
                 <QrCode className="w-3.5 h-3.5 text-[var(--berry)] shrink-0" />
@@ -687,7 +708,7 @@ export function FloralQrGarden({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-1.5 pointer-events-auto shrink-0">
             {!immersiveFullscreen && (
               <button
                 type="button"
@@ -735,7 +756,7 @@ export function FloralQrGarden({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {immersiveFullscreen && isSafeHttpUrl(urlInput) && (
               <a
                 href={urlInput}
@@ -767,9 +788,9 @@ export function FloralQrGarden({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 overflow-x-clip">
       <div className="grid lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 min-w-0 space-y-3">
           {stageViewport}
 
           <div className="flex flex-wrap gap-2">
@@ -809,7 +830,7 @@ export function FloralQrGarden({
         </div>
 
         {!readOnlyShare && (
-          <div className="lg:col-span-5 space-y-4 p-4 sm:p-5 rounded-2xl bg-[var(--canvas-alt)] border border-[var(--glass-border)]">
+          <div className="lg:col-span-5 min-w-0 space-y-4 p-4 sm:p-5 rounded-2xl glass-panel">
             <div className="space-y-1.5">
               <label htmlFor="floral-qr-url" className="text-xs font-semibold block">
                 Link atau Teks Tujuan QR
