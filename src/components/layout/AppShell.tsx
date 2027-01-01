@@ -215,14 +215,14 @@ export function AppShell({ children, activeCategory, onSelectCategory }: AppShel
 
       {/* Top Glass Header */}
       <header className="sticky top-0 z-30 glass-panel border-x-0 border-t-0">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-15 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
               aria-expanded={mobileOpen}
-              className="lg:hidden p-2 rounded-xl hover:bg-[var(--petal)]/30 text-[var(--ink)]"
+              className="lg:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl hover:bg-[var(--petal)]/30 text-[var(--ink)] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -232,53 +232,64 @@ export function AppShell({ children, activeCategory, onSelectCategory }: AppShel
               onClick={() => setSidebarCollapsed((c) => !c)}
               aria-label={sidebarCollapsed ? 'Perlebar sidebar' : 'Perkecil sidebar'}
               aria-expanded={!sidebarCollapsed}
-              className="hidden lg:inline-flex p-2 rounded-xl hover:bg-[var(--petal)]/30 text-[var(--ink-muted)]"
+              className="hidden lg:inline-flex w-9 h-9 items-center justify-center rounded-xl hover:bg-[var(--petal)]/30 text-[var(--ink-muted)] shrink-0"
             >
               {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
 
-            <Link to="/" onClick={() => onSelectCategory?.('all')} className="flex items-center gap-2.5 min-w-0">
-              <BrandBloomIcon className="w-8 h-8 shrink-0" />
-              <div className="leading-tight min-w-0">
-                <span className="font-display text-2xl font-bold tracking-tight text-[var(--ink)] block truncate">
-                  Nuelz Toolz
-                </span>
-              </div>
+            <Link to="/" onClick={() => onSelectCategory?.('all')} className="flex items-center gap-2 shrink-0">
+              <BrandBloomIcon className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+              <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)] whitespace-nowrap">
+                Nuelz Toolz
+              </span>
             </Link>
           </div>
 
+          {/* Desktop & Tablet Search Pill */}
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="flex-1 max-w-md flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-[var(--surface-solid)]/85 border border-[var(--glass-border)] text-sm text-[var(--ink-muted)] hover:border-[var(--berry)] transition-colors cursor-pointer"
+            className="hidden md:flex flex-1 min-w-0 max-w-md items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-[var(--surface-solid)]/85 border border-[var(--glass-border)] text-sm text-[var(--ink-muted)] hover:border-[var(--berry)] transition-colors cursor-pointer"
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex items-center gap-2 min-w-0">
               <Search className="w-4 h-4 text-[var(--berry)] shrink-0" aria-hidden="true" />
-              <span className="truncate">Cari 120+ alat (Edit PDF, QR Mawar, Transkrip)...</span>
+              <span className="truncate">Cari {TOOLS.length} alat (Edit PDF, QR Mawar, Transkrip)...</span>
             </span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[11px] font-mono-code rounded bg-[var(--petal)]/35 text-[var(--ink-muted)]">
+            <kbd className="px-1.5 py-0.5 text-[11px] font-mono-code rounded bg-[var(--petal)]/35 text-[var(--ink-muted)] shrink-0">
               Ctrl K
             </kbd>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Mobile Compact Search Trigger */}
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Cari alat"
+              className="md:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl btn-secondary shrink-0"
+            >
+              <Search className="w-4 h-4 text-[var(--berry)]" />
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setPrivacyTab('privacy');
                 setPrivacyOpen(true);
               }}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--sage)]/18 text-[var(--sage-ink)] border border-[var(--sage)]/30 hover:bg-[var(--sage)]/28 transition-colors cursor-pointer"
+              aria-label="Informasi Zero File Storage"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--sage)]/18 text-[var(--sage-ink)] border border-[var(--sage)]/30 hover:bg-[var(--sage)]/28 transition-colors cursor-pointer shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>File Tidak Disimpan</span>
+              <span className="hidden lg:inline">File Tidak Disimpan</span>
+              <span className="lg:hidden">Privasi</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
               aria-label={theme === 'light' ? 'Aktifkan mode gelap Midnight Rose' : 'Aktifkan mode terang Rose Garden'}
-              className="p-2.5 rounded-xl btn-secondary"
+              className="w-10 h-10 inline-flex items-center justify-center rounded-xl btn-secondary shrink-0"
             >
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-[var(--marigold)]" />}
             </button>

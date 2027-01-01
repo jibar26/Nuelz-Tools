@@ -12,14 +12,22 @@ export function App() {
   return (
     <BrowserRouter>
       <FileTransferProvider>
-        <AppShell activeCategory={activeCategory} onSelectCategory={setActiveCategory}>
-          <Routes>
-            <Route path="/" element={<HomePage onCategoryChange={setActiveCategory} />} />
-            <Route path="/tool/:toolId" element={<ToolPage />} />
-            <Route path="/q/:slug" element={<SharedQrPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
+        <Routes>
+          {/* Shared Floral 3D QR opens directly in full-viewport immersive mode */}
+          <Route path="/q/:slug" element={<SharedQrPage />} />
+          <Route
+            path="*"
+            element={
+              <AppShell activeCategory={activeCategory} onSelectCategory={setActiveCategory}>
+                <Routes>
+                  <Route path="/" element={<HomePage onCategoryChange={setActiveCategory} />} />
+                  <Route path="/tool/:toolId" element={<ToolPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </AppShell>
+            }
+          />
+        </Routes>
       </FileTransferProvider>
     </BrowserRouter>
   );

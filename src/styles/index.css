@@ -187,13 +187,17 @@ dialog.floral-dialog {
   padding: 0;
   border: 1px solid var(--glass-border);
   border-radius: 1.25rem;
-  background: var(--surface-strong);
+  background: var(--surface-solid);
   color: var(--ink);
   max-width: min(94vw, 680px);
   width: 100%;
   max-height: 88vh;
   overflow: hidden;
-  box-shadow: 0 24px 64px -16px rgba(45, 27, 36, 0.32);
+  box-shadow: 0 24px 64px -16px rgba(45, 27, 36, 0.36);
+}
+
+section, [id] {
+  scroll-margin-top: 5rem;
 }
 
 dialog.floral-dialog::backdrop {

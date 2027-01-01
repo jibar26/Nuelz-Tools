@@ -8,6 +8,8 @@ import {
 } from './security';
 import { TOOLS, TOOL_MAP, CATEGORIES } from '../data/tools';
 import { contrastRatio } from '../components/tools/colour/ColourSuite';
+import { cleanWhisperHallucinations } from '../components/tools/flagship/VideoToTextStudio';
+import { toWinAnsiSafe } from '../components/tools/flagship/PdfEditStudio';
 
 describe('Nuelz Toolz Security & URL Validation', () => {
   it('accepts safe http/https URLs and rejects javascript/data protocols', () => {
@@ -34,6 +36,19 @@ describe('Nuelz Toolz Security & URL Validation', () => {
   it('formats byte sizes cleanly', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(1024)).toBe('1.00 KB');
+  });
+
+  it('cleans stuck Whisper syllable repetition hallucinations cleanly', () => {
+    expect(cleanWhisperHallucinations('[MENGENGENGENGENGENGENGENGENG]')).toBe('[MENG]');
+    expect(cleanWhisperHallucinations('Halo semua selamat datang di Nuelz Toolz.')).toBe(
+      'Halo semua selamat datang di Nuelz Toolz.'
+    );
+  });
+
+  it('preserves PDF WinAnsi punctuation like em-dash and bullets without replacing with question marks', () => {
+    expect(toWinAnsiSafe('Systems — Requirements • “Guidance”')).toBe(
+      'Systems — Requirements • “Guidance”'
+    );
   });
 });
 
