@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.local
+.env.*.local
+cpanel/api-php/config.php
+*.log
+.DS_Store
+coverage/

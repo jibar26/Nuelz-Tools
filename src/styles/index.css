@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --marigold: #EDCE62;
+  --terracotta: #D26C55;
+  --berry: #A23D64;
+  --berry-hover: #872E51;
+  --tulip: #BC3F9B;
+  --petal: #E5BED0;
+  --sage: #8E996E;
+  --sage-ink: #475230;
+
+  --canvas: #FDF8F6;
+  --canvas-alt: #F9EFF3;
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-strong: rgba(255, 255, 255, 0.92);
+  --surface-solid: #FFFFFF;
+  --glass-border: rgba(162, 61, 100, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 12px 32px -12px rgba(162, 61, 100, 0.14), 0 2px 8px rgba(45, 27, 36, 0.04);
+
+  --ink: #2D1B24;
+  --ink-muted: #664C59;
+  --ink-subtle: #836A76;
+  --ring: #A23D64;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #170E14;
+  --canvas-alt: #21141D;
+  --surface: rgba(36, 22, 31, 0.78);
+  --surface-strong: rgba(44, 27, 38, 0.92);
+  --surface-solid: #24161F;
+  --glass-border: rgba(229, 190, 208, 0.18);
+  --glass-highlight: rgba(229, 190, 208, 0.08);
+  --glass-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.55);
+
+  --ink: #FBF3F7;
+  --ink-muted: #D5BCC8;
+  --ink-subtle: #AC909F;
+  --sage-ink: #C5D1A5;
+  --ring: #E5BED0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  background-color: var(--canvas);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/* Soft botanical canvas gradient using the exact Rose & Tulip palette */
+body {
+  background-image:
+    radial-gradient(ellipse 68% 52% at 6% 4%, rgba(229, 190, 208, 0.42), transparent 62%),
+    radial-gradient(ellipse 52% 45% at 94% 10%, rgba(237, 206, 98, 0.24), transparent 58%),
+    radial-gradient(ellipse 55% 48% at 86% 92%, rgba(142, 153, 110, 0.20), transparent 60%),
+    radial-gradient(ellipse 46% 42% at 12% 88%, rgba(210, 108, 85, 0.16), transparent 60%);
+  background-attachment: fixed;
+}
+
+[data-theme="dark"] body {
+  background-image:
+    radial-gradient(ellipse 68% 52% at 6% 4%, rgba(162, 61, 100, 0.26), transparent 62%),
+    radial-gradient(ellipse 52% 45% at 94% 10%, rgba(188, 63, 155, 0.18), transparent 58%),
+    radial-gradient(ellipse 55% 48% at 86% 92%, rgba(142, 153, 110, 0.14), transparent 60%),
+    radial-gradient(ellipse 46% 42% at 12% 88%, rgba(210, 108, 85, 0.14), transparent 60%);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+/* Selective Glassmorphism surfaces */
+.glass-panel {
+  background: var(--surface);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+
+.glass-strong {
+  background: var(--surface-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+
+.solid-workspace {
+  background: var(--surface-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 6px 24px -10px rgba(45, 27, 36, 0.08);
+}
+
+/* Interactive buttons & inputs */
+.btn-primary {
+  background: linear-gradient(135deg, var(--berry) 0%, var(--tulip) 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-weight: 600;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+  box-shadow: 0 8px 20px -8px rgba(162, 61, 100, 0.52);
+  cursor: pointer;
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--surface-strong);
+  color: var(--ink);
+  border: 1px solid var(--glass-border);
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  cursor: pointer;
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--berry);
+  background: var(--surface-solid);
+}
+
+.input-floral {
+  background: var(--surface-solid);
+  color: var(--ink);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.92rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.input-floral:focus {
+  outline: none;
+  border-color: var(--berry);
+  box-shadow: 0 0 0 3px rgba(162, 61, 100, 0.16);
+}
+
+/* Native accessible focus rings (Modern Web Guidance) */
+:where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Skip link & screen-reader utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> modal styling */
+dialog.floral-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 1.25rem;
+  background: var(--surface-strong);
+  color: var(--ink);
+  max-width: min(94vw, 680px);
+  width: 100%;
+  max-height: 88vh;
+  overflow: hidden;
+  box-shadow: 0 24px 64px -16px rgba(45, 27, 36, 0.32);
+}
+
+dialog.floral-dialog::backdrop {
+  background: rgba(34, 16, 26, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(162, 61, 100, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(162, 61, 100, 0.48);
+}
+
+/* Performance-safe mobile glass & reduced motion */
+@media (max-width: 640px) {
+  .glass-panel {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .glass-panel, .glass-strong, .solid-workspace, .btn-primary, .btn-secondary {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
