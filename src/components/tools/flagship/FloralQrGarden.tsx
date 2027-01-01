@@ -488,14 +488,15 @@ export function FloralQrGarden({
         orbitAngle += 0.0028 * (1 - eased);
       }
 
-      // Compute camera framing cleanly for both portrait mobile & landscape desktop
+      // Compute camera framing cleanly for both tall portrait phones (390x844) & landscape desktops
       const aspect = camera.aspect || 1;
-      const framingFactor = aspect < 1 ? 1 / Math.max(0.58, aspect) : 1;
-      const isoDist = size * 1.42 * framingFactor;
+      const portraitBoost = aspect < 1 ? 1 / Math.max(0.38, aspect) : 1;
+      const isoDist = size * 1.48 * Math.min(2.15, portraitBoost);
       const isoX = Math.cos(orbitAngle) * isoDist;
       const isoZ = Math.sin(orbitAngle) * isoDist;
-      const isoY = size * 0.92 * Math.max(1, framingFactor * 0.85);
-      const topY = size * 1.72 * framingFactor;
+      const isoY = size * 0.95 * Math.max(1, Math.min(1.65, portraitBoost * 0.85));
+      // Guarantee full plotSpan + quiet zone fits inside horizontal FOV on narrow mobile screens
+      const topY = size * 1.88 * portraitBoost;
 
       camera.position.set(
         THREE.MathUtils.lerp(isoX, 0, eased),

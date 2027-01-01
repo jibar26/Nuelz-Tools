@@ -214,7 +214,7 @@ export function AppShell({ children, activeCategory, onSelectCategory }: AppShel
       <FloralBackdrop />
 
       {/* Top Glass Header */}
-      <header className="sticky top-0 z-30 glass-panel border-x-0 border-t-0">
+      <header className="sticky top-0 z-30 glass-strong border-x-0 border-t-0">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-15 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
