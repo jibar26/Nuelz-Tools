@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   Download,
@@ -15,19 +15,14 @@ import {
 import { createFloralQrShortlink } from '../../../lib/api';
 import { downloadBlob, encodeSharePayload, isSafeHttpUrl } from '../../../lib/security';
 import { useFileTransfer } from '../../../lib/FileTransferContext';
+import {
+  mountRealisticFloralScene,
+  type FloralEngineTheme,
+  type FloralSceneController,
+} from '../../../lib/floralSceneEngine';
 import { CopyButton } from '../../common/CopyButton';
 
-export interface FloralThemeConfig {
-  id: string;
-  label: string;
-  flowerType: 'rose' | 'tulip' | 'mixed';
-  petalColors: string[];
-  stemColor: string;
-  grassColors: string[];
-  groundColor: string;
-  qrDarkColor: string;
-  bgColor: string;
-}
+export type FloralThemeConfig = FloralEngineTheme;
 
 export const FLORAL_THEMES: FloralThemeConfig[] = [
   {
@@ -35,148 +30,54 @@ export const FLORAL_THEMES: FloralThemeConfig[] = [
     label: 'Mawar Berry Rose',
     flowerType: 'rose',
     petalColors: ['#A23D64', '#BC3F9B', '#E5BED0', '#D26C55'],
-    stemColor: '#768456',
+    stemColor: '#728252',
     grassColors: ['#8E996E', '#758354', '#A7B385'],
     groundColor: '#FDF9F7',
     qrDarkColor: '#2B1822',
     bgColor: '#FBF0F4',
+    causticTint: '#F49FC6',
+    sunTint: '#FFE8B6',
   },
   {
     id: 'tulip-magenta',
     label: 'Taman Tulip Magenta',
     flowerType: 'tulip',
     petalColors: ['#BC3F9B', '#E5BED0', '#D26C55', '#A23D64'],
-    stemColor: '#768456',
+    stemColor: '#728252',
     grassColors: ['#8E996E', '#7A895A', '#A8B58A'],
     groundColor: '#FFFDFB',
     qrDarkColor: '#36132C',
     bgColor: '#F9EDF6',
+    causticTint: '#E995D6',
+    sunTint: '#FFE8F4',
   },
   {
     id: 'marigold-sunset',
     label: 'Senja Marigold & Terracotta',
     flowerType: 'mixed',
     petalColors: ['#D26C55', '#EDCE62', '#A23D64', '#E5BED0'],
-    stemColor: '#7A8759',
+    stemColor: '#788656',
     grassColors: ['#8E996E', '#9BA573', '#6E7C4E'],
     groundColor: '#FFFCF6',
     qrDarkColor: '#311A15',
     bgColor: '#FDF4E9',
+    causticTint: '#F5CB6E',
+    sunTint: '#FFE4B2',
   },
   {
     id: 'sage-botanical',
     label: 'Botanical Sage & Rose',
     flowerType: 'mixed',
     petalColors: ['#E5BED0', '#A23D64', '#EDCE62', '#8E996E'],
-    stemColor: '#667449',
+    stemColor: '#637345',
     grassColors: ['#8E996E', '#6D7B4E', '#A9B689'],
     groundColor: '#FAFBF7',
     qrDarkColor: '#202816',
     bgColor: '#F1F5EA',
+    causticTint: '#DCE6B8',
+    sunTint: '#FFF0C6',
   },
 ];
-
-function seededRand(seed: number) {
-  let s = seed % 2147483647;
-  if (s <= 0) s += 2147483646;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
-function hashString(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h);
-}
-
-/** Sculpt a smooth organic cupped petal geometry (no blocky boxes!) */
-function createOrganicPetalGeometry(): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.bezierCurveTo(0.45, 0.25, 0.65, 0.95, 0.32, 1.55);
-  shape.bezierCurveTo(0.14, 1.82, -0.14, 1.82, -0.32, 1.55);
-  shape.bezierCurveTo(-0.65, 0.95, -0.45, 0.25, 0, 0);
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.06,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.03,
-    bevelSegments: 2,
-    curveSegments: 8,
-  });
-  geo.center();
-  // Gently cup the petal along Z
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    pos.setZ(i, z + (x * x) * 0.32 - (y * y) * 0.08);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/** Build a sculpted 3D Rose or Tulip flower head on top of a curved stem */
-function buildSculptedFlower(
-  kind: 'rose' | 'tulip',
-  petalGeo: THREE.BufferGeometry,
-  primaryHex: string,
-  accentHex: string,
-  rand: () => number
-): THREE.Group {
-  const group = new THREE.Group();
-  const matOuter = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.55, metalness: 0.04 });
-  const matInner = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.5, metalness: 0.05 });
-  const matCore = new THREE.MeshStandardMaterial({ color: '#EDCE62', roughness: 0.45 });
-
-  // Warm Marigold stamen core
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), matCore);
-  core.position.y = 0.28;
-  group.add(core);
-
-  if (kind === 'tulip') {
-    // Cupped Tulip: 2 rings of 3 overlapping curved upright petals
-    for (let ring = 0; ring < 2; ring++) {
-      const petalsInRing = 3;
-      for (let i = 0; i < petalsInRing; i++) {
-        const a = (i / petalsInRing) * Math.PI * 2 + ring * (Math.PI / 3);
-        const p = new THREE.Mesh(petalGeo, ring === 0 ? matInner : matOuter);
-        const radius = ring === 0 ? 0.38 : 0.52;
-        p.position.set(Math.cos(a) * radius, 0.48 + ring * 0.06, Math.sin(a) * radius);
-        p.rotation.y = -a + Math.PI / 2;
-        p.rotation.x = ring === 0 ? -0.18 : -0.34;
-        p.scale.set(0.76 + rand() * 0.14, 0.92 + rand() * 0.14, 0.85);
-        group.add(p);
-      }
-    }
-  } else {
-    // Layered Spiral Rose: inner bud (4), mid petals (6), outer bloom (8)
-    const rings = [
-      { n: 4, r: 0.28, y: 0.38, tilt: -0.25, sc: 0.52, mat: matInner },
-      { n: 6, r: 0.54, y: 0.32, tilt: -0.58, sc: 0.72, mat: matOuter },
-      { n: 8, r: 0.82, y: 0.22, tilt: -0.96, sc: 0.86, mat: matOuter },
-    ];
-    rings.forEach((rg, rIdx) => {
-      for (let i = 0; i < rg.n; i++) {
-        const a = (i / rg.n) * Math.PI * 2 + rIdx * 0.55;
-        const p = new THREE.Mesh(petalGeo, rg.mat);
-        p.position.set(Math.cos(a) * rg.r, rg.y, Math.sin(a) * rg.r);
-        p.rotation.y = -a + Math.PI / 2;
-        p.rotation.x = rg.tilt;
-        p.scale.setScalar(rg.sc * (0.92 + rand() * 0.16));
-        group.add(p);
-      }
-    });
-  }
-  return group;
-}
 
 interface FloralQrGardenProps {
   initialUrl?: string;
@@ -206,7 +107,7 @@ export function FloralQrGarden({
   const [shareNote, setShareNote] = useState('');
 
   const mountRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<FloralSceneController | null>(null);
   const revealedRef = useRef(revealed);
   revealedRef.current = revealed;
 
@@ -217,22 +118,30 @@ export function FloralQrGarden({
     }
   }, [initialUrl]);
 
+  // Escape key & iOS body scroll lock while fullscreen portal is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isFullscreen && !immersiveFullscreen) {
         setIsFullscreen(false);
       }
     };
-    const onFsChange = () => {
-      if (!document.fullscreenElement && !immersiveFullscreen) {
-        setIsFullscreen(false);
-      }
-    };
     window.addEventListener('keydown', onKey);
-    document.addEventListener('fullscreenchange', onFsChange);
+
+    let prevOverflow = '';
+    let prevOverscroll = '';
+    if (isFullscreen && !immersiveFullscreen) {
+      prevOverflow = document.body.style.overflow;
+      prevOverscroll = document.documentElement.style.overscrollBehavior;
+      document.body.style.overflow = 'hidden';
+      document.documentElement.style.overscrollBehavior = 'none';
+    }
+
     return () => {
       window.removeEventListener('keydown', onKey);
-      document.removeEventListener('fullscreenchange', onFsChange);
+      if (isFullscreen && !immersiveFullscreen) {
+        document.body.style.overflow = prevOverflow;
+        document.documentElement.style.overscrollBehavior = prevOverscroll;
+      }
     };
   }, [isFullscreen, immersiveFullscreen]);
 
@@ -241,7 +150,13 @@ export function FloralQrGarden({
     [themeId]
   );
 
-  // Build Three.js 3D Sculpted Rose & Tulip Garden + Lush Grass + Fine Sub-Tile QR Morph
+  // Sync morph toggle into the live WebGL engine without rebuilding shaders or geometry
+  useEffect(() => {
+    controllerRef.current?.setRevealed(revealed);
+  }, [revealed]);
+
+  // Mount realistic Three.js botanical garden (Procedural Scales, Cloth Sim, SSS, Iridescence,
+  // GPU Instancing, Soft Shadows, Floral Caustics, Volumetric Light & Particle System)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -256,345 +171,37 @@ export function FloralQrGarden({
       qrMatrix = { size: qr.modules.size, data: qr.modules.data };
     }
 
-    const size = qrMatrix.size;
-    const half = (size - 1) / 2;
-    const rand = seededRand(hashString(payload + theme.id));
+    const ctrl = mountRealisticFloralScene(
+      container,
+      qrMatrix,
+      payload,
+      theme,
+      revealedRef.current
+    );
+    controllerRef.current = ctrl;
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(theme.bgColor);
-    scene.fog = new THREE.Fog(theme.bgColor, size * 2.4, size * 5.2);
-
-    const width = container.clientWidth || 640;
-    const height = container.clientHeight || 460;
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 350);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.display = 'block';
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    const ambient = new THREE.AmbientLight('#ffffff', 0.95);
-    scene.add(ambient);
-    const hemi = new THREE.HemisphereLight('#fff8f5', '#c8d4b2', 0.65);
-    scene.add(hemi);
-    const keyLight = new THREE.DirectionalLight('#fff4e8', 1.35);
-    keyLight.position.set(size * 0.85, size * 1.6, size * 0.95);
-    scene.add(keyLight);
-
-    // Soft white QR garden terrace (with generous 4-module quiet zone)
-    const quietPad = 4;
-    const plotSpan = size + quietPad * 2;
-    const plotGeo = new THREE.BoxGeometry(plotSpan, 0.6, plotSpan);
-    const plotMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 });
-    const plotMesh = new THREE.Mesh(plotGeo, plotMat);
-    plotMesh.position.y = -0.34;
-    scene.add(plotMesh);
-
-    // Botanical sage outer meadow border (outside quiet zone)
-    const rimGeo = new THREE.BoxGeometry(plotSpan + 3.4, 0.48, plotSpan + 3.4);
-    const rimMat = new THREE.MeshStandardMaterial({ color: theme.grassColors[0], roughness: 0.92 });
-    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-    rimMesh.position.y = -0.52;
-    scene.add(rimMesh);
-
-    // Collect dark QR modules
-    const darkModules: { x: number; z: number }[] = [];
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (qrMatrix.data[r * size + c]) {
-          darkModules.push({ x: c - half, z: r - half });
-        }
-      }
-    }
-
-    // Group holding ALL 3D botanical elements (curved stems, sculpted roses/tulips, lush grass blades, mini buds)
-    // Retracts gracefully into the earth when morphing into the flat scannable QR code!
-    const gardenGroup = new THREE.Group();
-    const petalGeo = createOrganicPetalGeometry();
-    const stemMat = new THREE.MeshStandardMaterial({ color: theme.stemColor, roughness: 0.78 });
-    const leafShapeGeo = createOrganicPetalGeometry();
-
-    const flowerCount = Math.min(22, Math.max(13, Math.floor(size * 0.58)));
-    const flowerAnchors: { x: number; y: number; z: number; radius: number }[] = [];
-
-    for (let i = 0; i < flowerCount; i++) {
-      const goldenAngle = i * 2.399963 + rand() * 0.25;
-      const dist = Math.sqrt((i + 0.5) / flowerCount) * (size * 0.44);
-      const sx = Math.cos(goldenAngle) * dist;
-      const sz = Math.sin(goldenAngle) * dist;
-      const h = 4.2 + (1 - dist / (size * 0.55)) * 4.5 + rand() * 2.2;
-      const leanX = (rand() - 0.5) * 1.6;
-      const leanZ = (rand() - 0.5) * 1.6;
-
-      // Graceful curved stem
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sx, 0, sz),
-        new THREE.Vector3(sx + leanX * 0.45, h * 0.52, sz + leanZ * 0.45),
-        new THREE.Vector3(sx + leanX, h, sz + leanZ),
-      ]);
-      const stemMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.16, 6, false), stemMat);
-      gardenGroup.add(stemMesh);
-
-      // Pair of curved organic leaves hugging the stem
-      const midPt = curve.getPoint(0.45);
-      for (let side = -1; side <= 1; side += 2) {
-        const leaf = new THREE.Mesh(leafShapeGeo, stemMat);
-        leaf.position.set(midPt.x + side * 0.42, midPt.y + side * 0.25, midPt.z);
-        leaf.rotation.set(0.45, side > 0 ? 0.5 : -2.6, side * -0.75);
-        leaf.scale.set(0.58, 1.05, 0.5);
-        gardenGroup.add(leaf);
-      }
-
-      // Sculpted 3D Rose or Tulip blossom at the tip
-      const fKind: 'rose' | 'tulip' =
-        theme.flowerType === 'mixed' ? (i % 2 === 0 ? 'rose' : 'tulip') : theme.flowerType;
-      const colPrimary = theme.petalColors[i % theme.petalColors.length];
-      const colInner = theme.petalColors[(i + 1) % theme.petalColors.length];
-      const bloom = buildSculptedFlower(fKind, petalGeo, colPrimary, colInner, rand);
-      bloom.position.set(sx + leanX, h, sz + leanZ);
-      const bloomScale = 1.15 + rand() * 0.5;
-      bloom.scale.setScalar(bloomScale);
-      bloom.rotation.y = rand() * Math.PI * 2;
-      gardenGroup.add(bloom);
-
-      flowerAnchors.push({ x: sx + leanX, y: h + 0.5, z: sz + leanZ, radius: 1.5 * bloomScale });
-    }
-
-    // Lush 3D miniature grass blades clustered beneath the flowers & along the garden edges!
-    const grassCount = 460;
-    const grassBladeGeo = new THREE.ConeGeometry(0.11, 1.35, 4);
-    grassBladeGeo.translate(0, 0.67, 0);
-    const grassMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    const grassInstanced = new THREE.InstancedMesh(grassBladeGeo, grassMat, grassCount);
-    const gDummy = new THREE.Object3D();
-    const gColors = theme.grassColors.map((hex) => new THREE.Color(hex));
-
-    for (let i = 0; i < grassCount; i++) {
-      let gx: number;
-      let gz: number;
-      if (i < grassCount * 0.62) {
-        // Tufts right beneath flower stems
-        const anc = flowerAnchors[i % flowerAnchors.length];
-        const a = rand() * Math.PI * 2;
-        const r = 0.25 + rand() * 2.4;
-        gx = Math.max(-half - 2, Math.min(half + 2, anc.x + Math.cos(a) * r));
-        gz = Math.max(-half - 2, Math.min(half + 2, anc.z + Math.sin(a) * r));
-      } else {
-        // Soft grass border around the outer rim
-        const side = i % 4;
-        const span = plotSpan * 0.5 + 0.4 + rand() * 1.1;
-        const along = (rand() - 0.5) * (plotSpan + 2.4);
-        gx = side === 0 ? along : side === 1 ? along : side === 2 ? -span : span;
-        gz = side === 0 ? -span : side === 1 ? span : along;
-      }
-      gDummy.position.set(gx, -0.05, gz);
-      gDummy.rotation.set((rand() - 0.5) * 0.55, rand() * Math.PI * 2, (rand() - 0.5) * 0.55);
-      const gh = 0.55 + rand() * 1.15;
-      gDummy.scale.set(0.8 + rand() * 0.6, gh, 0.8 + rand() * 0.6);
-      gDummy.updateMatrix();
-      grassInstanced.setMatrixAt(i, gDummy.matrix);
-      grassInstanced.setColorAt(i, gColors[i % gColors.length]);
-    }
-    grassInstanced.instanceMatrix.needsUpdate = true;
-    if (grassInstanced.instanceColor) grassInstanced.instanceColor.needsUpdate = true;
-    gardenGroup.add(grassInstanced);
-
-    // Tiny colorful meadow buds peeking out from the grass
-    const miniBudCount = 48;
-    const budGeo = new THREE.SphereGeometry(0.18, 7, 7);
-    const budMat = new THREE.MeshStandardMaterial({ roughness: 0.5 });
-    const budInstanced = new THREE.InstancedMesh(budGeo, budMat, miniBudCount);
-    const paletteThree = theme.petalColors.map((h) => new THREE.Color(h));
-    for (let i = 0; i < miniBudCount; i++) {
-      const anc = flowerAnchors[i % flowerAnchors.length];
-      const a = rand() * Math.PI * 2;
-      const r = 0.8 + rand() * 2.5;
-      gDummy.position.set(
-        Math.max(-half - 2, Math.min(half + 2, anc.x + Math.cos(a) * r)),
-        0.22 + rand() * 0.35,
-        Math.max(-half - 2, Math.min(half + 2, anc.z + Math.sin(a) * r))
-      );
-      gDummy.rotation.set(0, 0, 0);
-      gDummy.scale.setScalar(0.75 + rand() * 0.65);
-      gDummy.updateMatrix();
-      budInstanced.setMatrixAt(i, gDummy.matrix);
-      budInstanced.setColorAt(i, paletteThree[i % paletteThree.length]);
-    }
-    budInstanced.instanceMatrix.needsUpdate = true;
-    if (budInstanced.instanceColor) budInstanced.instanceColor.needsUpdate = true;
-    gardenGroup.add(budInstanced);
-
-    scene.add(gardenGroup);
-
-    // QR Micro-Petal Morph Layer: 4 delicate thin sub-petals per dark QR module (2x2 grid)!
-    // Tiny & feathery while floating around the flowers, fusing seamlessly into a crisp flat QR code on tap!
-    const subsPerModule = 4;
-    const totalMicro = darkModules.length * subsPerModule;
-    const microGeo = new THREE.BoxGeometry(0.505, 0.06, 0.505);
-    const microMat = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0.03 });
-    const microMesh = new THREE.InstancedMesh(microGeo, microMat, totalMicro);
-
-    const startPos = new Float32Array(totalMicro * 3);
-    const targetPos = new Float32Array(totalMicro * 3);
-    const startRot = new Float32Array(totalMicro * 3);
-    const startColors: THREE.Color[] = [];
-    const targetColor = new THREE.Color(theme.qrDarkColor);
-
-    const subOffsets: [number, number][] = [
-      [-0.25, -0.25],
-      [0.25, -0.25],
-      [-0.25, 0.25],
-      [0.25, 0.25],
-    ];
-
-    for (let m = 0; m < darkModules.length; m++) {
-      const mod = darkModules[m];
-      const anc = flowerAnchors[m % flowerAnchors.length];
-      for (let s = 0; s < subsPerModule; s++) {
-        const idx = m * subsPerModule + s;
-        const a = rand() * Math.PI * 2;
-        const r = rand() * anc.radius * 0.95;
-        startPos[idx * 3] = anc.x + Math.cos(a) * r;
-        startPos[idx * 3 + 1] = anc.y + (rand() - 0.35) * 1.4;
-        startPos[idx * 3 + 2] = anc.z + Math.sin(a) * r;
-
-        targetPos[idx * 3] = mod.x + subOffsets[s][0];
-        targetPos[idx * 3 + 1] = 0.01;
-        targetPos[idx * 3 + 2] = mod.z + subOffsets[s][1];
-
-        startRot[idx * 3] = (rand() - 0.5) * 2.2;
-        startRot[idx * 3 + 1] = a;
-        startRot[idx * 3 + 2] = (rand() - 0.5) * 2.2;
-
-        startColors.push(paletteThree[Math.floor(rand() * paletteThree.length)].clone());
-      }
-    }
-    scene.add(microMesh);
-
-    const dummy = new THREE.Object3D();
-    const workColor = new THREE.Color();
-    let morph = revealedRef.current ? 1 : 0;
-    let orbitAngle = 0.72;
-    let time = 0;
-    let rafId = 0;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    function animate() {
-      rafId = requestAnimationFrame(animate);
-      time += 0.018;
-
-      const target = revealedRef.current ? 1 : 0;
-      const speed = reducedMotion ? 1 : 0.085;
-      morph += (target - morph) * speed;
-      if (Math.abs(target - morph) < 0.002) morph = target;
-
-      const eased = morph < 0.5 ? 2 * morph * morph : 1 - Math.pow(-2 * morph + 2, 2) / 2;
-
-      if (!reducedMotion && morph < 0.95) {
-        orbitAngle += 0.0028 * (1 - eased);
-      }
-
-      // Compute camera framing cleanly for both tall portrait phones (390x844) & landscape desktops
-      const aspect = camera.aspect || 1;
-      const portraitBoost = aspect < 1 ? 1 / Math.max(0.38, aspect) : 1;
-      const isoDist = size * 1.48 * Math.min(2.15, portraitBoost);
-      const isoX = Math.cos(orbitAngle) * isoDist;
-      const isoZ = Math.sin(orbitAngle) * isoDist;
-      const isoY = size * 0.95 * Math.max(1, Math.min(1.65, portraitBoost * 0.85));
-      // Guarantee full plotSpan + quiet zone fits inside horizontal FOV on narrow mobile screens
-      const topY = size * 1.88 * portraitBoost;
-
-      camera.position.set(
-        THREE.MathUtils.lerp(isoX, 0, eased),
-        THREE.MathUtils.lerp(isoY, topY, eased),
-        THREE.MathUtils.lerp(isoZ, 0.001, eased)
-      );
-      camera.lookAt(0, THREE.MathUtils.lerp(2.4, 0, eased), 0);
-
-      // Lighting shifts cleanly to flat high-contrast lighting when resolved
-      ambient.intensity = THREE.MathUtils.lerp(0.95, 2.35, eased);
-      hemi.intensity = THREE.MathUtils.lerp(0.65, 0.2, eased);
-      keyLight.intensity = THREE.MathUtils.lerp(1.35, 0.05, eased);
-
-      // Sculpted flowers + grass gracefully tuck down into the soil as QR unfolds
-      const gardenScale = Math.max(0.0001, 1 - eased * 1.9);
-      gardenGroup.scale.set(gardenScale, gardenScale, gardenScale);
-      gardenGroup.visible = gardenScale > 0.01;
-
-      // Micro-petals stay subtle/small in the 3D garden (0.45x) and expand cleanly to 1.0x crisp QR modules!
-      const microScale = THREE.MathUtils.lerp(0.42, 1.0, eased);
-      for (let i = 0; i < totalMicro; i++) {
-        const flutter = reducedMotion ? 0 : Math.sin(time + i * 0.37) * 0.14 * (1 - eased);
-        dummy.position.set(
-          THREE.MathUtils.lerp(startPos[i * 3], targetPos[i * 3], eased),
-          THREE.MathUtils.lerp(startPos[i * 3 + 1] + flutter, targetPos[i * 3 + 1], eased),
-          THREE.MathUtils.lerp(startPos[i * 3 + 2], targetPos[i * 3 + 2], eased)
-        );
-        dummy.rotation.set(
-          THREE.MathUtils.lerp(startRot[i * 3], 0, eased),
-          THREE.MathUtils.lerp(startRot[i * 3 + 1], 0, eased),
-          THREE.MathUtils.lerp(startRot[i * 3 + 2], 0, eased)
-        );
-        dummy.scale.set(microScale, 1, microScale);
-        dummy.updateMatrix();
-        microMesh.setMatrixAt(i, dummy.matrix);
-
-        workColor.copy(startColors[i]).lerp(targetColor, eased);
-        microMesh.setColorAt(i, workColor);
-      }
-
-      microMesh.instanceMatrix.needsUpdate = true;
-      if (microMesh.instanceColor) microMesh.instanceColor.needsUpdate = true;
-
-      renderer.render(scene, camera);
-    }
-
-    animate();
-
-    const ro = new ResizeObserver(() => {
+    const syncSize = () => {
       if (!container) return;
-      const w = container.clientWidth || 320;
-      const h = container.clientHeight || 380;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
-    });
+      ctrl.resize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    };
+
+    const ro = new ResizeObserver(syncSize);
     ro.observe(container);
+    window.addEventListener('resize', syncSize);
+    window.visualViewport?.addEventListener('resize', syncSize);
 
-    // Extra delayed resize pass after fullscreen transitions settle on mobile browsers
-    const tResize = window.setTimeout(() => {
-      if (!container) return;
-      const w = container.clientWidth || 320;
-      const h = container.clientHeight || 380;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
-    }, 120);
+    // Extra delayed resize pass after portal/iOS viewport transition settles
+    const tResize = window.setTimeout(syncSize, 120);
 
     return () => {
       window.clearTimeout(tResize);
-      cancelAnimationFrame(rafId);
       ro.disconnect();
-      plotGeo.dispose();
-      plotMat.dispose();
-      rimGeo.dispose();
-      rimMat.dispose();
-      petalGeo.dispose();
-      leafShapeGeo.dispose();
-      stemMat.dispose();
-      grassBladeGeo.dispose();
-      grassMat.dispose();
-      budGeo.dispose();
-      budMat.dispose();
-      microGeo.dispose();
-      microMat.dispose();
-      renderer.dispose();
+      window.removeEventListener('resize', syncSize);
+      window.visualViewport?.removeEventListener('resize', syncSize);
+      ctrl.dispose();
+      if (controllerRef.current === ctrl) {
+        controllerRef.current = null;
+      }
     };
   }, [urlInput, theme, isFullscreen]);
 
@@ -654,22 +261,21 @@ export function FloralQrGarden({
 
   function toggleFullscreen() {
     if (immersiveFullscreen) return;
-    const next = !isFullscreen;
-    setIsFullscreen(next);
-    if (!next && document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    }
+    setIsFullscreen((prev) => !prev);
   }
 
   const stageViewport = (
     <div
-      ref={stageRef}
+      data-floral-fullscreen={isFullscreen ? 'true' : 'false'}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex flex-col overflow-hidden'
+          ? 'fixed inset-0 z-[9999] w-full h-[100dvh] flex flex-col overflow-hidden'
           : 'relative w-full max-w-full h-[360px] sm:h-[460px] rounded-2xl overflow-hidden border border-[var(--glass-border)] shadow-inner'
       }
-      style={{ backgroundColor: theme.bgColor }}
+      style={{
+        backgroundColor: theme.bgColor,
+        touchAction: 'manipulation',
+      }}
     >
       <div
         onClick={() => setRevealed((r) => !r)}
@@ -686,12 +292,15 @@ export function FloralQrGarden({
       >
         <div ref={mountRef} className="w-full h-full overflow-hidden" />
 
-        {/* Top Floating Glass Bar */}
+        {/* Top Floating Glass Bar (respects iOS notch / Dynamic Island safe area in fullscreen) */}
         <div
-          className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none"
+          className="absolute left-3 right-3 flex items-center justify-between gap-2 pointer-events-none"
+          style={{
+            top: isFullscreen ? 'max(0.75rem, env(safe-area-inset-top))' : '0.75rem',
+          }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5 min-w-0 max-w-[75%]">
+          <div className="px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5 min-w-0 max-w-[76%]">
             {revealed ? (
               <>
                 <QrCode className="w-3.5 h-3.5 text-[var(--berry)] shrink-0" />
@@ -714,7 +323,7 @@ export function FloralQrGarden({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Keluar dari layar penuh' : 'Buka layar penuh'}
-                className="p-2 rounded-xl glass-strong text-[var(--ink)] hover:text-[var(--berry)] transition-colors cursor-pointer"
+                className="p-2.5 rounded-xl glass-strong text-[var(--ink)] hover:text-[var(--berry)] transition-colors cursor-pointer shadow-sm"
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
@@ -722,16 +331,19 @@ export function FloralQrGarden({
           </div>
         </div>
 
-        {/* Bottom Floating Dock */}
+        {/* Bottom Floating Dock (respects iOS home indicator / Safari bar safe area in fullscreen) */}
         <div
-          className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2"
+          className="absolute left-3 right-3 flex flex-wrap items-center justify-between gap-2"
+          style={{
+            bottom: isFullscreen ? 'max(1rem, env(safe-area-inset-bottom))' : '0.75rem',
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setRevealed((r) => !r)}
-              className="btn-primary px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5"
+              className="btn-primary px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 shadow-sm"
             >
               {revealed ? <Flower2 className="w-3.5 h-3.5" /> : <QrCode className="w-3.5 h-3.5" />}
               {revealed ? 'Tumbuhkan Bunga' : 'Buka QR Code'}
@@ -791,7 +403,20 @@ export function FloralQrGarden({
     <div className="space-y-5 overflow-x-clip">
       <div className="grid lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 min-w-0 space-y-3">
-          {stageViewport}
+          {/* When fullscreen is active, portal to document.body to escape .solid-workspace backdrop-filter on iOS Safari */}
+          {isFullscreen ? (
+            <>
+              <div
+                className="w-full h-[360px] sm:h-[460px] rounded-2xl border border-dashed border-[var(--glass-border)] flex items-center justify-center text-xs text-[var(--ink-muted)]"
+                style={{ backgroundColor: theme.bgColor }}
+              >
+                Menampilkan Taman 3D dalam mode layar penuh...
+              </div>
+              {typeof document !== 'undefined' && createPortal(stageViewport, document.body)}
+            </>
+          ) : (
+            stageViewport
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -827,6 +452,12 @@ export function FloralQrGarden({
               SVG
             </button>
           </div>
+
+          <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
+            Engine Botani 3D Realistis: kelopak spiral Fibonacci &amp; sisik prosedural, simulasi kain angin (GPU cloth),
+            subsurface scattering (SSS), iridescence embun pagi, GPU instancing, soft shadows, kaustik cahaya taman,
+            volumetric sunbeams, dan partikel serbuk sari.
+          </p>
         </div>
 
         {!readOnlyShare && (
