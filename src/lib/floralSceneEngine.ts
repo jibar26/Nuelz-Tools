@@ -337,11 +337,12 @@ export function mountRealisticFloralScene(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.bgColor);
-  scene.fog = new THREE.FogExp2(theme.bgColor, 0.0085);
+  // Gentle far-distance atmospheric fog so foreground flowers retain rich botanical saturation even on tall portrait screens
+  scene.fog = new THREE.Fog(theme.bgColor, size * 4.8, size * 9.8);
 
   const initW = container.clientWidth || 360;
   const initH = container.clientHeight || 420;
-  const camera = new THREE.PerspectiveCamera(35, initW / Math.max(1, initH), 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(35, initW / Math.max(1, initH), 0.1, 450);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -356,7 +357,7 @@ export function mountRealisticFloralScene(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.94;
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
@@ -364,15 +365,15 @@ export function mountRealisticFloralScene(
   const envMap = createGreenhouseEnvMap(renderer, theme.bgColor);
   scene.environment = envMap;
 
-  // Lighting rig: Ambient + Hemisphere + Soft-Shadow Sun Key + Warm Rim Backlight for SSS
-  const ambient = new THREE.AmbientLight('#ffffff', 0.65);
+  // Lighting rig: balanced studio greenhouse lighting with crisp soft shadows & warm SSS backlight
+  const ambient = new THREE.AmbientLight('#ffffff', 0.42);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight('#FFFBF5', '#C2CEAA', 0.72);
+  const hemi = new THREE.HemisphereLight('#FFF8F2', '#9BAA7E', 0.52);
   scene.add(hemi);
 
   const sunDirVec = new THREE.Vector3(0.55, 1.0, 0.58).normalize();
-  const keyLight = new THREE.DirectionalLight('#FFF3E0', 1.85);
+  const keyLight = new THREE.DirectionalLight('#FFF1DC', 1.48);
   keyLight.position.copy(sunDirVec).multiplyScalar(size * 1.65);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
@@ -387,7 +388,7 @@ export function mountRealisticFloralScene(
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(theme.sunTint, 0.75);
+  const rimLight = new THREE.DirectionalLight(theme.sunTint, 0.45);
   rimLight.position.set(-size * 0.9, size * 0.85, -size * 0.9);
   scene.add(rimLight);
 
@@ -398,11 +399,18 @@ export function mountRealisticFloralScene(
     uSssColor: { value: new THREE.Color(theme.causticTint) },
   };
 
-  // Garden terrace plot (receives soft shadows in 3D mode, crisp white quiet zone in QR scan mode)
+  // Garden terrace plot: soft warm cream stone in 3D mode (shows soft shadows & caustics), pure white in QR scan mode
   const quietPad = 4;
   const plotSpan = size + quietPad * 2;
+  const plotColor3D = new THREE.Color('#F3EAE4');
+  const plotColorQr = new THREE.Color('#FFFFFF');
   const plotGeo = new THREE.BoxGeometry(plotSpan, 0.7, plotSpan);
-  const plotMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.92, metalness: 0.0 });
+  const plotMat = new THREE.MeshStandardMaterial({
+    color: plotColor3D.clone(),
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.25,
+  });
   const plotMesh = new THREE.Mesh(plotGeo, plotMat);
   plotMesh.position.y = -0.36;
   plotMesh.receiveShadow = true;
@@ -410,7 +418,7 @@ export function mountRealisticFloralScene(
 
   // Outer botanical sage frame terrace
   const rimGeo = new THREE.BoxGeometry(plotSpan + 3.6, 0.56, plotSpan + 3.6);
-  const rimMat = new THREE.MeshStandardMaterial({ color: theme.grassColors[0], roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: theme.grassColors[0], roughness: 0.9, envMapIntensity: 0.25 });
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
   rimMesh.position.y = -0.54;
   rimMesh.receiveShadow = true;
@@ -420,14 +428,14 @@ export function mountRealisticFloralScene(
   const causticGeo = new THREE.PlaneGeometry(plotSpan - 0.6, plotSpan - 0.6);
   const causticUniforms = {
     uTime: sharedUniforms.uTime,
-    uOpacity: { value: 0.34 },
+    uOpacity: { value: 0.28 },
     uColorA: { value: new THREE.Color(theme.causticTint) },
-    uColorB: { value: new THREE.Color(theme.sunTint) },
+    uColorB: { value: new THREE.Color(theme.petalColors[0]) },
   };
   const causticMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: causticUniforms,
     vertexShader: `
       varying vec2 vUv;
@@ -452,37 +460,37 @@ export function mountRealisticFloralScene(
           c += 1.0 / max(0.06, length(vec2(p.x / (sin(i.x + tn) / inten), p.y / (cos(i.y + tn) / inten))));
         }
         c /= 3.0;
-        return pow(clamp(1.22 - c * 0.015, 0.0, 1.0), 4.0);
+        return pow(clamp(1.22 - c * 0.015, 0.0, 1.0), 3.6);
       }
       void main() {
         vec2 centered = (vUv - 0.5) * 2.0;
-        float radialFade = 1.0 - smoothstep(0.45, 0.98, length(centered));
+        float radialFade = 1.0 - smoothstep(0.45, 0.96, length(centered));
         float wave = sin(vUv.x * 16.0 + uTime * 0.8) * cos(vUv.y * 16.0 - uTime * 0.6);
         float c1 = causticPattern(vUv * 4.2, uTime);
-        float glow = clamp(c1 * 0.85 + max(0.0, wave) * 0.18, 0.0, 1.0) * radialFade;
-        vec3 col = mix(uColorA, uColorB, clamp(vUv.x * 0.6 + vUv.y * 0.4, 0.0, 1.0));
+        float glow = clamp(c1 * 0.88 + max(0.0, wave) * 0.2, 0.0, 1.0) * radialFade;
+        vec3 col = mix(uColorA, uColorB, clamp(vUv.x * 0.55 + vUv.y * 0.45, 0.0, 1.0));
         gl_FragColor = vec4(col, glow * uOpacity);
       }
     `,
   });
   const causticMesh = new THREE.Mesh(causticGeo, causticMat);
   causticMesh.rotation.x = -Math.PI / 2;
-  causticMesh.position.y = 0.006;
+  causticMesh.position.y = 0.008;
   scene.add(causticMesh);
 
-  // ========== VOLUMETRIC LIGHT SHAFTS (MORNING GREENHOUSE SUNBEAMS) ==========
+  // ========== VOLUMETRIC LIGHT SHAFTS (SUBTLE WARM GREENHOUSE SUNBEAMS) ==========
   const volGroup = new THREE.Group();
   const volUniforms = {
     uTime: sharedUniforms.uTime,
-    uOpacity: { value: 0.16 },
-    uColor: { value: new THREE.Color(theme.sunTint) },
+    uOpacity: { value: 0.11 },
+    uColor: { value: new THREE.Color('#F7D77A') },
   };
-  const volGeo = new THREE.CylinderGeometry(size * 0.18, size * 0.48, size * 1.9, 20, 1, true);
+  const volGeo = new THREE.CylinderGeometry(size * 0.12, size * 0.34, size * 1.65, 20, 1, true);
   const volMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: volUniforms,
     vertexShader: `
       varying vec2 vUv;
@@ -504,9 +512,9 @@ export function mountRealisticFloralScene(
       varying vec3 vNormalV;
       varying vec3 vViewPos;
       void main() {
-        float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewPos))), 1.6);
-        float vertical = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
-        float shimmer = 0.85 + 0.15 * sin(vUv.x * 18.0 + uTime * 0.9);
+        float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewPos))), 2.1);
+        float vertical = smoothstep(0.0, 0.38, vUv.y) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
+        float shimmer = 0.85 + 0.15 * sin(vUv.x * 16.0 + uTime * 0.9);
         float alpha = fresnel * vertical * shimmer * uOpacity;
         gl_FragColor = vec4(uColor, alpha);
       }
@@ -514,9 +522,8 @@ export function mountRealisticFloralScene(
   });
 
   const beamOffsets = [
-    { x: -size * 0.18, z: -size * 0.1, rotZ: -0.36, rotX: 0.24 },
-    { x: size * 0.12, z: size * 0.08, rotZ: -0.34, rotX: 0.22 },
-    { x: size * 0.0, z: -size * 0.22, rotZ: -0.38, rotX: 0.26 },
+    { x: -size * 0.28, z: -size * 0.26, rotZ: -0.36, rotX: 0.24 },
+    { x: size * 0.22, z: -size * 0.22, rotZ: -0.34, rotX: 0.22 },
   ];
   beamOffsets.forEach((b) => {
     const beam = new THREE.Mesh(volGeo, volMat);
@@ -545,50 +552,53 @@ export function mountRealisticFloralScene(
     map: petalColorMap,
     bumpMap: petalBumpMap,
     bumpScale: 0.04,
-    roughness: 0.44,
+    roughness: 0.46,
     metalness: 0.02,
-    sheen: 0.9,
-    sheenRoughness: 0.42,
-    sheenColor: new THREE.Color('#FFF1F6'),
-    iridescence: 0.62,
+    sheen: 0.78,
+    sheenRoughness: 0.45,
+    sheenColor: new THREE.Color('#FFEBF2'),
+    iridescence: 0.58,
     iridescenceIOR: 1.36,
     iridescenceThicknessRange: [140, 420],
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.38,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.52,
     side: THREE.DoubleSide,
   });
-  enhanceBotanicalMaterial(rosePetalMat, sharedUniforms, 0.075, 0.42);
+  enhanceBotanicalMaterial(rosePetalMat, sharedUniforms, 0.075, 0.28);
 
   const tulipPetalMat = new THREE.MeshPhysicalMaterial({
     map: petalColorMap,
     bumpMap: petalBumpMap,
     bumpScale: 0.032,
-    roughness: 0.34,
+    roughness: 0.36,
     metalness: 0.03,
-    sheen: 0.72,
-    sheenRoughness: 0.35,
-    sheenColor: new THREE.Color('#FFF7EA'),
-    iridescence: 0.78,
+    sheen: 0.65,
+    sheenRoughness: 0.38,
+    sheenColor: new THREE.Color('#FFF3DF'),
+    iridescence: 0.72,
     iridescenceIOR: 1.4,
     iridescenceThicknessRange: [160, 480],
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.26,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.58,
     side: THREE.DoubleSide,
   });
-  enhanceBotanicalMaterial(tulipPetalMat, sharedUniforms, 0.06, 0.48);
+  enhanceBotanicalMaterial(tulipPetalMat, sharedUniforms, 0.06, 0.32);
 
   const leafMat = new THREE.MeshPhysicalMaterial({
     color: '#FFFFFF',
     bumpMap: petalBumpMap,
     bumpScale: 0.03,
-    roughness: 0.56,
+    roughness: 0.58,
     metalness: 0.02,
-    sheen: 0.35,
+    sheen: 0.3,
     sheenColor: new THREE.Color('#DCE8C4'),
     iridescence: 0.22,
+    envMapIntensity: 0.42,
     side: THREE.DoubleSide,
   });
-  enhanceBotanicalMaterial(leafMat, sharedUniforms, 0.095, 0.22);
+  enhanceBotanicalMaterial(leafMat, sharedUniforms, 0.095, 0.16);
 
   const stemMat = new THREE.MeshStandardMaterial({
     color: theme.stemColor,
@@ -900,11 +910,11 @@ export function mountRealisticFloralScene(
   const pollenGeo = new THREE.BufferGeometry();
   pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPos, 3));
   const pollenMat = new THREE.PointsMaterial({
-    color: theme.sunTint,
-    size: 0.34,
+    color: '#D9A626',
+    size: 0.38,
     transparent: true,
-    opacity: 0.8,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.78,
+    blending: THREE.NormalBlending,
     depthWrite: false,
   });
   const pollenPoints = new THREE.Points(pollenGeo, pollenMat);
@@ -927,8 +937,9 @@ export function mountRealisticFloralScene(
   // ========== GPU INSTANCED QR MICRO-PETALS MORPH LAYER (4 SUB-TILES PER DARK MODULE) ==========
   const subsPerModule = 4;
   const totalMicro = darkModules.length * subsPerModule;
-  const microGeo = new THREE.BoxGeometry(0.506, 0.055, 0.506);
-  const microMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.02 });
+  const microGeo = new THREE.BoxGeometry(0.508, 0.055, 0.508);
+  // Unlit high-contrast material guarantees razor-sharp dark QR modules for instant phone scanning
+  const microMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const microMesh = new THREE.InstancedMesh(microGeo, microMat, totalMicro);
 
   const startPos = new Float32Array(totalMicro * 3);
@@ -956,7 +967,7 @@ export function mountRealisticFloralScene(
       startPos[idx * 3 + 2] = anc.z + Math.sin(a) * r;
 
       targetPos[idx * 3] = mod.x + subOffsets[s][0];
-      targetPos[idx * 3 + 1] = 0.015;
+      targetPos[idx * 3 + 1] = 0.02;
       targetPos[idx * 3 + 2] = mod.z + subOffsets[s][1];
 
       startRot[idx * 3] = (rand() - 0.5) * 2.0;
@@ -972,34 +983,38 @@ export function mountRealisticFloralScene(
   let morph = initialRevealed ? 1 : 0;
   let orbitAngle = 0.72;
   let rafId = 0;
+  let lastTime = performance.now();
   const workColor = new THREE.Color();
 
-  function animate() {
+  function animate(now = performance.now()) {
     rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.08, Math.max(0.008, (now - lastTime) / 1000));
+    lastTime = now;
+
     if (!reducedMotion) {
-      sharedUniforms.uTime.value += 0.016;
+      sharedUniforms.uTime.value += dt;
     }
     const t = sharedUniforms.uTime.value;
 
     const target = isRevealed ? 1 : 0;
-    const speed = reducedMotion ? 1 : 0.08;
-    morph += (target - morph) * speed;
-    if (Math.abs(target - morph) < 0.002) morph = target;
+    const step = reducedMotion ? 1 : 1 - Math.exp(-dt * 4.8);
+    morph += (target - morph) * step;
+    if (Math.abs(target - morph) < 0.003) morph = target;
 
     const eased = morph < 0.5 ? 2 * morph * morph : 1 - Math.pow(-2 * morph + 2, 2) / 2;
 
     if (!reducedMotion && morph < 0.95) {
-      orbitAngle += 0.0024 * (1 - eased);
+      orbitAngle += dt * 0.14 * (1 - eased);
     }
 
-    // Portrait + Landscape adaptive framing
+    // Portrait + Landscape adaptive framing with generous QR scan margin on narrow phones
     const aspect = camera.aspect || 1;
     const portraitBoost = aspect < 1 ? 1 / Math.max(0.38, aspect) : 1;
-    const isoDist = size * 1.44 * Math.min(2.1, portraitBoost);
+    const isoDist = size * 1.42 * Math.min(2.05, portraitBoost);
     const isoX = Math.cos(orbitAngle) * isoDist;
     const isoZ = Math.sin(orbitAngle) * isoDist;
-    const isoY = size * 0.9 * Math.max(1, Math.min(1.62, portraitBoost * 0.84));
-    const topY = size * 1.9 * portraitBoost;
+    const isoY = size * 0.88 * Math.max(1, Math.min(1.58, portraitBoost * 0.82));
+    const topY = size * 2.15 * portraitBoost;
 
     camera.position.set(
       THREE.MathUtils.lerp(isoX, 0, eased),
@@ -1008,27 +1023,28 @@ export function mountRealisticFloralScene(
     );
     camera.lookAt(0, THREE.MathUtils.lerp(2.6, 0, eased), 0);
 
-    // Lighting transitions from dramatic backlit golden greenhouse → flat pure-white QR scanner illumination
-    ambient.intensity = THREE.MathUtils.lerp(0.65, 2.45, eased);
-    hemi.intensity = THREE.MathUtils.lerp(0.72, 0.12, eased);
-    keyLight.intensity = THREE.MathUtils.lerp(1.85, 0.02, eased);
-    rimLight.intensity = THREE.MathUtils.lerp(0.75, 0.0, eased);
+    // Lighting transitions from dramatic sunlit greenhouse → pure flat white QR scanner bed
+    ambient.intensity = THREE.MathUtils.lerp(0.42, 3.1, eased);
+    hemi.intensity = THREE.MathUtils.lerp(0.52, 0.05, eased);
+    keyLight.intensity = THREE.MathUtils.lerp(1.48, 0.0, eased);
+    rimLight.intensity = THREE.MathUtils.lerp(0.45, 0.0, eased);
+    plotMat.color.copy(plotColor3D).lerp(plotColorQr, eased);
 
     // Caustics, Volumetric Light, Pollen, Drifting Petals fade away smoothly in QR scan mode
     const gardenFade = Math.max(0, 1 - eased * 1.75);
-    causticUniforms.uOpacity.value = 0.36 * gardenFade;
-    volUniforms.uOpacity.value = 0.16 * gardenFade;
+    causticUniforms.uOpacity.value = 0.28 * gardenFade;
+    volUniforms.uOpacity.value = 0.11 * gardenFade;
     volGroup.visible = gardenFade > 0.01;
 
-    pollenMat.opacity = 0.82 * gardenFade;
+    pollenMat.opacity = 0.78 * gardenFade;
     pollenPoints.visible = gardenFade > 0.01;
     if (pollenPoints.visible && !reducedMotion) {
       const pAttr = pollenGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pollenCount; i++) {
-        let py = pAttr.getY(i) + 0.014;
+        let py = pAttr.getY(i) + dt * 0.85;
         if (py > size * 0.62) py = 0.6;
         pAttr.setY(i, py);
-        pAttr.setX(i, pAttr.getX(i) + Math.sin(t + pollenPhase[i]) * 0.006);
+        pAttr.setX(i, pAttr.getX(i) + Math.sin(t + pollenPhase[i]) * dt * 0.35);
       }
       pAttr.needsUpdate = true;
     }

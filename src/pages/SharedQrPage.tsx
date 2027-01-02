@@ -93,7 +93,7 @@ export function SharedQrPage() {
       {/* Subtle floating brand link back to Nuelz Toolz */}
       <Link
         to="/tool/floral-qr"
-        className="fixed right-3 z-[60] px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--berry)] hover:underline inline-flex items-center gap-1.5"
+        className="fixed right-3 z-[10000] px-3 py-1.5 rounded-xl glass-strong text-xs font-semibold text-[var(--berry)] hover:underline inline-flex items-center gap-1.5"
         style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
       >
         <Flower2 className="w-3.5 h-3.5" />
